@@ -12,6 +12,7 @@
     "dev:backend": "cd backend && uv run uvicorn confab.main:app --app-dir src --reload --reload-dir src --port 8011",
     "dev:frontend": "cd frontend && pnpm run dev",
     "type-check": "cd frontend && pnpm run type-check",
+    "check": "pnpm run type-check && pnpm run build && cd backend && uv run python scripts/check.py",
     "build": "cd frontend && pnpm run build",
     "start": "cd backend && uv run confab --no-open",
     "package": "pnpm run build && cd backend && uv build --wheel"
