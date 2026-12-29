@@ -16,6 +16,13 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
 ROOT = BACKEND.parent
+SECRETS = (
+    "CONFAB_GITHUB_CLIENT_ID",
+    "CONFAB_GITHUB_CLIENT_SECRET",
+    "CONFAB_ALLOWED_GITHUB_IDS",
+    "CONFAB_FRONTEND_URL",
+    "CONFAB_JWT_SECRET_KEY",
+)
 
 
 def python(*args: str, **env: str) -> subprocess.CompletedProcess[str]:
@@ -52,15 +59,21 @@ def app_and_migrations() -> list[str]:
 
 
 def production_needs_its_secrets() -> list[str]:
-    """A Vercel deploy with a missing variable has to fail at the start instead of running open."""
-    if (
-        python("-c", "import confab.main", CONFAB_ENVIRONMENT="production").returncode
-        == 0
-    ):
-        return [
-            "confab.main imported in production mode with no secrets set. Settings must fail closed."
-        ]
-    return []
+    """A Vercel deploy with a missing variable has to fail at the start instead of running open.
+
+    The database address is given, so only the missing secrets can be the reason to refuse.
+    """
+    done = python(
+        "-c",
+        "import confab.main",
+        CONFAB_ENVIRONMENT="production",
+        CONFAB_DATABASE_URL="sqlite://",
+    )
+    if done.returncode == 0:
+        return ["confab.main imported in production mode with no secrets set."]
+    refusal = done.stderr.strip().rpartition("\n")[2]  # above it is the traceback
+    absent = [name for name in SECRETS if name not in refusal]
+    return [f"no refusal over {', '.join(absent)}:\n{done.stderr}"] if absent else []
 
 
 def imports_are_relative() -> list[str]:
