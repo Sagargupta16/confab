@@ -19,10 +19,10 @@ There is no test suite. `pnpm check` runs the type check, the page build and `ba
 
 ## Deploy
 
-Not deployed (checked 2026-12-29). CI runs on every push to `main`; `migrate` and `deploy-frontend` are skipped until the repository variable `CONFAB_DEPLOY` is `true`, which is unset. The Vercel address serves a placeholder (`"status":"placeholder"`), so a 200 from `/api/health` is not a deployment.
+Not deployed, and never was (checked 2027-01-01): GitHub Pages is switched on for the repo but holds no deployment. CI runs on every push to `main`; `migrate` and `deploy-frontend` are skipped until the repository variable `CONFAB_DEPLOY` is `true`, which is unset. The Vercel address serves a placeholder (`"status":"placeholder"`), so a 200 from `/api/health` is not a deployment.
 
-- API: Vercel project `confab-api` in team `sagargupta16s-projects`, public address <https://confab-api.vercel.app>. The team alias `confab-api-sagargupta16s-projects.vercel.app` sits behind Vercel Authentication, so do not use it. `backend/vercel.json` sets region `iad1` and `maxDuration` 300; the entrypoint is in `backend/pyproject.toml`.
-- Page: GitHub Pages at <https://sagargupta.online/confab/> (Vite `base` is `/confab/` when `GITHUB_PAGES=true`).
+- API: Vercel project `confab-api` in team `sagargupta16s-projects`, public address `https://confab-api.vercel.app`. The team alias `confab-api-sagargupta16s-projects.vercel.app` sits behind Vercel Authentication, so do not use it. `backend/vercel.json` sets region `iad1` and `maxDuration` 300; the entrypoint is in `backend/pyproject.toml`.
+- Page: GitHub Pages, to be at `https://sagargupta.online/confab/` (Vite `base` is `/confab/` when `GITHUB_PAGES=true`).
 - Chats: Neon Postgres. Pictures: a public Cloudflare R2 bucket.
 
 Variables (Config = not secret). Sagar sets the runtime ones in the Vercel project; none is in the repo:
@@ -76,7 +76,7 @@ With the switch on, a push to `main` runs the check jobs, then `migrate.yml` (`a
 ## Rules here
 
 - Local mode has no login, so it stays loopback only: keep `127.0.0.1` in `cli.py` and all three checks of `_LoopbackOnly` in `main.py` (local Host header, loopback client, no cross-site write). The Host check is what stops DNS rebinding. A TestClient needs `base_url="http://127.0.0.1:8011"` and `client=("127.0.0.1", 5000)` to pass it.
-- The sign-in cap in `oauth.py` is per client with an overall ceiling. On Vercel the client key comes from `x-real-ip`, which is trusted from Vercel's docs, not probed, so use it for this limit only, never as identity.
+- The sign-in cap in `oauth.py` is per client with an overall ceiling, and counts finished attempts too. On Vercel the client key comes from `x-real-ip`, which is trusted from Vercel's docs, not probed, so use it for this limit only, never as identity.
 - A stopped reply has no `usage` and no `cost`: Converse reports tokens only at the end of a call. Never estimate one.
 - Hosted mode fails closed: a missing or malformed variable stops the start. Add a new hosted dependency to `settings.problems()` in the same change.
 - In checks, override `deps.current_user` and `github.get_github` with fake ids.

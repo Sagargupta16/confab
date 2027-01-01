@@ -249,17 +249,17 @@ No release is published yet, so the wheel has to come from a build. Do not run
 
 ## Hosted mode
 
-The hosted shape lets the owner use confab from a phone. The page is installable
-(a PWA) and served from GitHub Pages at <https://sagargupta.online/confab/>. The
-API runs on Vercel at <https://confab-api.vercel.app>. Chats are stored in Neon
+**Not deployed yet.** The code is written, but the deploy jobs have never run, so
+there is no hosted page or API to open (checked 2027-01-01). Nothing here has been
+run against Vercel, Neon or R2 beyond a probe of the Vercel runtime.
+
+The hosted shape is for the owner to use confab from a phone. The page is
+installable (a PWA) and built for GitHub Pages, at `sagargupta.online/confab/`.
+The API is written for Vercel, at `confab-api.vercel.app`. Chats are stored in Neon
 Postgres and pictures in a Cloudflare R2 bucket. Sign-in is GitHub only, and only
 the GitHub account ids in an allowlist get in; anyone else is refused and gets no
 account. Every round spends on the owner's Bedrock account, which is why the
 allowlist exists.
-
-**Not deployed yet.** The code is written, but no workflow has run and the API and
-page are not live. Nothing here has been run against Vercel, Neon or R2 beyond
-a probe of the Vercel runtime.
 
 Hosted mode is switched on by `CONFAB_ENVIRONMENT=production`. It refuses to
 start, and says which variables are wrong, when a required one is missing or

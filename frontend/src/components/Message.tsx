@@ -106,6 +106,15 @@ export const Message = memo(function Message({ message, members, modelNames, hum
                     </a>
                   );
                 },
+                // A picture here would load by itself, and its address can carry chat text to another
+                // site, so it shows as a link. Image members' pictures come through ImageReply.
+                img({ src, alt }) {
+                  return (
+                    <a href={src} target="_blank" rel="noreferrer">
+                      {alt || src}
+                    </a>
+                  );
+                },
               }}
             >
               {linkMentions(message.text, handles)}
