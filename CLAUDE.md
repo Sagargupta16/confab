@@ -15,7 +15,7 @@ pnpm check
 
 `pnpm run dev` starts the API on 8011 and the page on <http://localhost:5183> (Vite proxies `/api`). `pnpm run build` then `pnpm run start` serves the built page from the API on 8011 alone. `pnpm run package` builds the wheel in `backend/dist/`. Every message a model answers is a billed Bedrock call.
 
-There is no test suite. `pnpm check` runs the type check, the page build and `backend/scripts/check.py`: the app imports, the migrations build the schema of the models on an empty SQLite file, production settings with no secrets refuse to start, no absolute `confab` import, and the four version places agree (`package.json`, `frontend/package.json`, `backend/pyproject.toml`, `backend/src/confab/__init__.py`). CI (`ci.yml`) runs the same, plus the GitHub Pages bundle and the migrations on Postgres 18.
+There is no test suite. `pnpm check` runs the type check, the page build and `backend/scripts/check.py`: the app imports, the migrations build the schema of the models on an empty SQLite file, production settings with no secrets refuse to start, no absolute `confab` import, and the four version places agree (`package.json`, `frontend/package.json`, `backend/pyproject.toml`, `backend/src/confab/__init__.py`). CI (`ci.yml`) runs the same, plus the GitHub Pages bundle and the migrations on Postgres 19.
 
 ## Deploy
 
