@@ -70,7 +70,7 @@ With the switch on, a push to `main` runs the check jobs, then `migrate.yml` (`a
 - A model mentioned twice in a round answers once, except that a waiting image seat takes the newest reply that names it as its prompt. Both are on purpose.
 - Keep `frontend/src/mentions.ts` identical to `MENTION` in `chat.py`.
 - The preview pane cannot load a Vite server started with `--host 127.0.0.1`; leave the flag off.
-- `frontend/pnpm-workspace.yaml` overrides `workbox-build>glob` to clear a minimatch advisory; remove it once workbox-build depends on glob 14 or later (7.4.1 still asks for 11, checked 2026-12-29). Never override minimatch itself: the build passes but the service worker's precache list silently shrinks. After any PWA build change, check that the `precache N entries` line of `pnpm run build` has not dropped (31 on 2026-11-20).
+- `frontend/pnpm-workspace.yaml` overrides `workbox-build>glob` to clear glob and minimatch advisories; remove it once workbox-build depends on glob 15 or later (7.4.1 still asks for 11, checked 2027-01-01). Never override minimatch itself: the build passes but the service worker's precache list silently shrinks. After any PWA build change, check that the `precache N entries` line of `pnpm run build` has not dropped (31 on 2026-11-20).
 - There is no `.env.example`: the workspace permission rules deny writing `.env*` files. The variables are documented in the README.
 
 ## Rules here
