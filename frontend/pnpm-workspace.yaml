@@ -6,4 +6,4 @@ packages:
 # 11 under glob 11 instead looks fine but empties the service worker's precache list (tried 2026-11-20), so
 # override glob, never minimatch. Remove this once workbox-build depends on glob 14 or later.
 overrides:
-  "workbox-build>glob": 14.0.6
+  "workbox-build>glob": 14.0.9
