@@ -5,7 +5,8 @@
 - Security: a picture written into a reply (or into text you paste) no longer loads
   by itself. Its address could carry words of the chat to another site as soon as
   the message appeared. It now shows as a link with the picture's name, which opens
-  only when you click it. Pictures from an image member are not affected.
+  only when you click it. A linked picture (a badge) shows its name and opens
+  the link's address. Pictures from an image member are not affected.
 - Security: hosted mode's limit on sign-in attempts counts finished attempts too.
   Finishing each one with a made-up code used to get around it.
 - Docs: the README says first that hosted mode is not deployed, and no longer links

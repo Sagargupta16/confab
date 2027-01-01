@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { memo } from "react";
+import { createContext, memo, useContext, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { money } from "../cost";
@@ -15,6 +15,22 @@ type Props = {
   modelNames: Record<string, string>;
   humanName: string;
 };
+
+/** True inside a link, where a picture must not add a link of its own. */
+const InLink = createContext(false);
+
+// A picture in a reply would load by itself, and its address can carry chat text to another site, so
+// it shows as a link. Image members' pictures come through ImageReply.
+function PictureLink({ src, alt }: { src?: string | Blob; alt?: ReactNode }) {
+  const inLink = useContext(InLink);
+  if (inLink) return <>{alt || "image"}</>;
+  const href = typeof src === "string" ? src : undefined;
+  return (
+    <a href={href} target="_blank" rel="noreferrer">
+      {alt || href}
+    </a>
+  );
+}
 
 export const Message = memo(function Message({ message, members, modelNames, humanName }: Props) {
   if (message.notice) {
@@ -102,18 +118,12 @@ export const Message = memo(function Message({ message, members, modelNames, hum
                   }
                   return (
                     <a href={href} target="_blank" rel="noreferrer">
-                      {children}
+                      <InLink value={true}>{children}</InLink>
                     </a>
                   );
                 },
-                // A picture here would load by itself, and its address can carry chat text to another
-                // site, so it shows as a link. Image members' pictures come through ImageReply.
                 img({ src, alt }) {
-                  return (
-                    <a href={src} target="_blank" rel="noreferrer">
-                      {alt || src}
-                    </a>
-                  );
+                  return <PictureLink src={src} alt={alt} />;
                 },
               }}
             >
