@@ -19,6 +19,8 @@ class Model:
     max_tokens: int | None
     # Reasoning models (Claude 5, GPT-6, Grok, Kimi) reject the temperature field.
     temperature: bool
+    # Whether it can call tools while streaming, probed live; needed to read a code folder.
+    tools: bool
     region: str | None
     price: dict | None
 
@@ -42,7 +44,12 @@ class Seat:
             "joined": self.joined,
             "default": self.default,
             "models": [
-                {"id": model.id, "name": model.name, "price": model.price}
+                {
+                    "id": model.id,
+                    "name": model.name,
+                    "price": model.price,
+                    "tools": model.tools,
+                }
                 for model in self.models.values()
             ],
         }
@@ -66,15 +73,17 @@ def _load() -> tuple[dict[str, Seat], dict]:
             if row["kind"] == "text" and not (
                 isinstance(entry.get("maxTokens"), int)
                 and isinstance(entry.get("temperature"), bool)
+                and isinstance(entry.get("tools"), bool)
             ):
                 raise ValueError(
-                    f"{entry['id']}: text model needs maxTokens and temperature"
+                    f"{entry['id']}: text model needs maxTokens, temperature and tools"
                 )
             models[entry["id"]] = Model(
                 id=entry["id"],
                 name=entry["name"],
                 max_tokens=entry.get("maxTokens"),
                 temperature=entry.get("temperature", False),
+                tools=entry.get("tools", False),
                 region=entry.get("region"),
                 price=table.get(entry["id"]),
             )

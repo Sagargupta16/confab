@@ -7,6 +7,7 @@ import {
   ApiError,
   clearChat,
   createChat,
+  decideChange,
   deleteChat,
   getChat,
   getMessages,
@@ -21,6 +22,8 @@ import { ChatList } from "./components/ChatList";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { Composer } from "./components/Composer";
 import { CostTable } from "./components/CostTable";
+import { FolderBar } from "./components/FolderBar";
+import { FolderDialog } from "./components/FolderDialog";
 import { LevelControl } from "./components/LevelControl";
 import { MessageList } from "./components/MessageList";
 import { Panel } from "./components/Panel";
@@ -67,6 +70,8 @@ function roleLabel(choice: SeatChoice, roles: Role[]): string | null {
 /** Tailwind's lg breakpoint: below it the room is an overlay (and below md the chat list is a drawer). */
 const LG_AND_UP = "(min-width: 64rem)";
 const LAST_CHAT = "confab.chat";
+/** The mode that works on a folder. The server lists it in local mode only. */
+const CODE_MODE = "code";
 const POLL_MS = 2000;
 /** After the page comes back, a stream that has said nothing for this long hands over to polling. */
 const QUIET_MS = 20_000;
@@ -124,10 +129,10 @@ function merge(local: ChatMessage[], fresh: ChatMessage[], fromSeq: number): Cha
   return [...kept, ...waiting.values()].sort(bySeq);
 }
 
-/** Nothing streams once a round is over; a reply that never said a word is dropped rather than left empty. */
+/** Nothing streams once a round is over; a reply that never said or opened anything is dropped rather than left empty. */
 function settle(messages: ChatMessage[]): ChatMessage[] {
   return messages
-    .filter((message) => !(message.streaming && !message.text && !message.image))
+    .filter((message) => !(message.streaming && !message.text && !message.image && !message.steps?.length))
     .map((message) =>
       message.streaming ? { ...message, streaming: false, status: message.status === "streaming" ? "stopped" : message.status } : message,
     );
@@ -179,6 +184,7 @@ export function App({ session }: { session: Session }) {
     null,
   );
   const [askOpen, setAskOpen] = useState(false);
+  const [folderOpen, setFolderOpen] = useState(false);
 
   const openRef = useRef<string | null>(null);
   const latest = useRef(messages);
@@ -374,6 +380,8 @@ export function App({ session }: { session: Session }) {
         default: preset.default,
         max_hops: preset.max_hops,
         mode: preset.id,
+        // The other modes are talk: they close the folder.
+        folder: preset.id === CODE_MODE ? now.folder : null,
       };
     });
   }
@@ -516,6 +524,7 @@ export function App({ session }: { session: Session }) {
           if (index === -1) return all;
           const now = all[index];
           if (event.type === "delta") return all.with(index, { ...now, text: now.text + event.text });
+          if (event.type === "tool") return all.with(index, { ...now, steps: [...(now.steps ?? []), event.step] });
           if (event.type === "end") {
             return all.with(index, {
               ...now,
@@ -525,6 +534,7 @@ export function App({ session }: { session: Session }) {
               seconds: event.seconds,
               stop: event.stop,
               cost: event.cost,
+              changes: event.changes ?? undefined,
             });
           }
           if (event.type === "image") {
@@ -772,6 +782,14 @@ export function App({ session }: { session: Session }) {
     setRoomOpen(false);
   }
 
+  /** Apply or Discard under a proposed change. A refusal throws, and its card shows the server's line. */
+  const decide = useCallback(async (messageId: string, action: "apply" | "discard") => {
+    const id = openRef.current;
+    if (!id) return;
+    const saved = toMessage(await decideChange(id, messageId, action));
+    setMessages((all) => all.map((message) => (message.id === saved.id ? saved : message)));
+  }, []);
+
   // ---- boot, and the phone coming back ----
 
   // Kept current on a ref so the listeners set up once always call this render's functions.
@@ -933,6 +951,8 @@ export function App({ session }: { session: Session }) {
   );
 
   const preset = modes.find((mode) => mode.id === settings?.mode);
+  const folder = settings?.folder ?? null;
+  const onCode = session.mode === "local" && (folder !== null || settings?.mode === CODE_MODE);
 
   return (
     // The frame: on a desktop a bordered 8px workspace inset 12px on the outer canvas, with the hairline grid and
@@ -1020,6 +1040,9 @@ export function App({ session }: { session: Session }) {
                   modelNames={modelNames}
                   humanName={humanName.trim() || "You"}
                   imageInRoom={present.some((member) => member.kind === "image")}
+                  code={onCode ? { ready: folder !== null } : null}
+                  onPickFolder={() => setFolderOpen(true)}
+                  onDecide={decide}
                   onSuggest={(text) => {
                     setDraft(text);
                     setFocusToken((token) => token + 1);
@@ -1035,6 +1058,18 @@ export function App({ session }: { session: Session }) {
                 focusToken={focusToken}
                 onSend={(text) => void send(text)}
                 onStop={() => void stop()}
+                top={
+                  // An empty code room asks for its folder in the middle of the page instead.
+                  onCode && (folder !== null || messages.length > 0) && (
+                    <FolderBar
+                      folder={folder}
+                      blind={present.filter((member) => member.kind === "text" && !member.model.tools)}
+                      disabled={busy}
+                      onPick={() => setFolderOpen(true)}
+                      onRemove={() => updateSettings((now) => ({ ...now, folder: null }))}
+                    />
+                  )
+                }
               />
               <AnimatePresence>
                 {toast && (
@@ -1103,6 +1138,17 @@ export function App({ session }: { session: Session }) {
         </div>
         <div className="flex min-h-0 flex-1 flex-col">{panel("overlay")}</div>
       </Panel>
+
+      <FolderDialog
+        open={folderOpen}
+        start={folder}
+        onPick={(path) => {
+          updateSettings((now) => ({ ...now, folder: path }));
+          setFolderOpen(false);
+          setFocusToken((token) => token + 1);
+        }}
+        onClose={() => setFolderOpen(false)}
+      />
 
       <ConfirmDialog
         open={askOpen}

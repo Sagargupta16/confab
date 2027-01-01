@@ -6,7 +6,9 @@ import { money } from "../cost";
 import { linkMentions } from "../mentions";
 import { HUMAN, type ChatMessage, type Member } from "../types";
 import { Avatar } from "./Avatar";
+import { ChangeCard } from "./ChangeCard";
 import { ImageReply } from "./ImageReply";
+import { Steps } from "./Steps";
 
 type Props = {
   message: ChatMessage;
@@ -14,6 +16,8 @@ type Props = {
   /** Model id to display name, across every seat, so a reply keeps the name of the model that wrote it. */
   modelNames: Record<string, string>;
   humanName: string;
+  /** Apply or discard the change this message proposes. */
+  onDecide: (messageId: string, action: "apply" | "discard") => Promise<void>;
 };
 
 /** True inside a link, where a picture must not add a link of its own. */
@@ -32,7 +36,7 @@ function PictureLink({ src, alt }: { src?: string | Blob; alt?: ReactNode }) {
   );
 }
 
-export const Message = memo(function Message({ message, members, modelNames, humanName }: Props) {
+export const Message = memo(function Message({ message, members, modelNames, humanName, onDecide }: Props) {
   if (message.notice) {
     return (
       <motion.p
@@ -60,6 +64,7 @@ export const Message = memo(function Message({ message, members, modelNames, hum
     message.status === "stopped" && !message.stop && typeof message.cost === "number" && "stopped",
     (message.usage || message.image) && typeof message.cost === "number" && money(message.cost),
   ].filter(Boolean);
+  const steps = message.steps ?? [];
   // A model reports its tokens only when a call finishes, so a reply cut short has no figure at all.
   const unbilled = !mine && message.status === "stopped" && typeof message.cost !== "number";
 
@@ -101,6 +106,7 @@ export const Message = memo(function Message({ message, members, modelNames, hum
               : "border-[var(--hairline-2)] bg-surface-1"
           }`}
         >
+          {steps.length > 0 && <Steps steps={steps} streaming={Boolean(message.streaming)} />}
           {picture ? (
             <ImageReply image={message.image} streaming={Boolean(message.streaming)} color={color} />
           ) : message.text ? (
@@ -142,6 +148,9 @@ export const Message = memo(function Message({ message, members, modelNames, hum
             </p>
           )}
         </div>
+        {message.changes && (
+          <ChangeCard changes={message.changes} onDecide={(action) => onDecide(message.id, action)} />
+        )}
         {(footer.length > 0 || unbilled) && (
           <footer className="figure mt-1 text-[11px] leading-4 text-text-tertiary">
             {footer.join(" · ")}

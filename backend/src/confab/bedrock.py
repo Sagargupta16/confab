@@ -4,6 +4,7 @@ import base64
 import json
 import logging
 import os
+import re
 import sys
 from collections.abc import Iterator
 from functools import cache
@@ -72,29 +73,107 @@ def _client(region: str):
     )
 
 
-def stream_reply(model: Model, system: str, messages: list[dict]) -> Iterator[dict]:
-    """Yield {"delta": text} and {"tick": True} pieces, then one {"usage", "stop"}.
+# The blocks of a turn by their index and kind. The kind is in the key so that a model
+# that sends its reasoning and its text under one index still gives two blocks.
+Blocks = dict[tuple[int, int], dict]
+REASONING, TEXT, TOOL = range(3)
 
-    A tick stands for a delta with no text (a reasoning model thinking), so the caller
-    can check for Stop while nothing is shown. Closing this generator closes the stream.
+
+def _block(blocks: Blocks, index: int, delta: dict) -> None:
+    """Add one streamed delta to the content block it belongs to."""
+    if "text" in delta:
+        blocks.setdefault((index, TEXT), {"text": ""})["text"] += delta["text"]
+    elif "toolUse" in delta:
+        blocks[index, TOOL]["toolUse"]["input"] += delta["toolUse"]["input"]
+    elif "reasoningContent" in delta:
+        piece = delta["reasoningContent"]
+        block = blocks.setdefault((index, REASONING), {"reasoningContent": {}})
+        block = block["reasoningContent"]
+        if "redactedContent" in piece:
+            block["redactedContent"] = (
+                block.get("redactedContent", b"") + piece["redactedContent"]
+            )
+        else:
+            thought = block.setdefault("reasoningText", {"text": ""})
+            thought["text"] += piece.get("text", "")
+            if "signature" in piece:
+                thought["signature"] = thought.get("signature", "") + piece["signature"]
+
+
+def _content(blocks: Blocks) -> list[dict]:
+    """The finished blocks as they go back to the model with the tool results.
+
+    Signed or redacted reasoning has to go back unchanged; unsigned reasoning is left
+    out, because some models refuse it. Bedrock refuses a blank text block.
+    """
+    content = []
+    for _, block in sorted(blocks.items()):
+        if "reasoningContent" in block:
+            reasoning = block["reasoningContent"]
+            signed = "signature" in reasoning.get("reasoningText", {})
+            if not signed and "redactedContent" not in reasoning:
+                continue
+        elif "text" in block and not block["text"].strip():
+            continue
+        elif "toolUse" in block:
+            call = block["toolUse"]
+            try:
+                given = json.loads(call["input"] or "{}")
+            except ValueError:
+                given = None
+            # Bedrock takes only an object back; the caller answers {} with what is missing.
+            call["input"] = given if isinstance(given, dict) else {}
+        content.append(block)
+    return content
+
+
+def stream_reply(
+    model: Model, system: str, messages: list[dict], tools: list[dict] | None = None
+) -> Iterator[dict]:
+    """Yield {"delta": text} and {"tick": True} pieces, then one {"usage", "stop", "content"}.
+
+    A tick stands for a delta with no text (a reasoning model thinking, or a tool call
+    being written), so the caller can check for Stop while nothing is shown. content is
+    the whole turn as Converse blocks; when stop is "tool_use" the caller runs the tools
+    in it and calls again. Closing this generator closes the stream.
     """
     inference: dict = {"maxTokens": model.max_tokens}
     if model.temperature:
         inference["temperature"] = 0.7
-    response = _client(model.region or REGION).converse_stream(
-        modelId=model.id,
-        system=[{"text": system}],
-        messages=messages,
-        inferenceConfig=inference,
-    )
+    request: dict = {
+        "modelId": model.id,
+        "system": [{"text": system}],
+        "messages": messages,
+        "inferenceConfig": inference,
+    }
+    if tools:
+        request["toolConfig"] = {"tools": tools}
+    response = _client(model.region or REGION).converse_stream(**request)
     usage: dict = {}
     stop = ""
+    blocks: Blocks = {}
     stream = response["stream"]
     try:
         for event in stream:
-            if "contentBlockDelta" in event:
+            if "contentBlockStart" in event:
+                start = event["contentBlockStart"]
+                if "toolUse" in start["start"]:
+                    call = start["start"]["toolUse"]
+                    # GPT-OSS can add its own marks to the name, and Bedrock then refuses
+                    # the turn when it goes back.
+                    name = re.match(r"[\w-]{0,64}", call["name"], re.ASCII)
+                    blocks[start["contentBlockIndex"], TOOL] = {
+                        "toolUse": {
+                            "toolUseId": call["toolUseId"],
+                            "name": (name and name[0]) or "unknown",
+                            "input": "",
+                        }
+                    }
+            elif "contentBlockDelta" in event:
+                piece = event["contentBlockDelta"]
+                _block(blocks, piece["contentBlockIndex"], piece["delta"])
                 # Reasoning models also send reasoningContent deltas; only text is shown.
-                text = event["contentBlockDelta"]["delta"].get("text")
+                text = piece["delta"].get("text")
                 yield {"delta": text} if text else {"tick": True}
             elif "messageStop" in event:
                 stop = event["messageStop"].get("stopReason", "")
@@ -108,6 +187,7 @@ def stream_reply(model: Model, system: str, messages: list[dict]) -> Iterator[di
             "out": usage.get("outputTokens", 0),
         },
         "stop": stop,
+        "content": _content(blocks),
     }
 
 

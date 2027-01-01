@@ -23,6 +23,8 @@ from .images import store
 from .models import Chat, Message
 from .modes import MODE_IDS
 from .roster import ROSTER
+from .settings import settings
+from .workspace import WorkspaceError, clean_folder, public
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/api/chats")
@@ -55,6 +57,7 @@ class ChatSettings(BaseModel):
     # 0 to 20, or NO_HOP_LIMIT (-1): no cap, the round ends when nobody is mentioned.
     max_hops: int = Field(default=6, ge=NO_HOP_LIMIT, le=20)
     mode: str | None = Field(default=None, max_length=40)
+    folder: str | None = Field(default=None, max_length=500)
 
 
 class ImportImage(BaseModel):
@@ -149,6 +152,8 @@ def api_message(row: Message) -> dict:
         "cost": row.cost,
         "error": row.error,
         "image": image,
+        "steps": row.steps or [],
+        "changes": public(row.changes),
     }
 
 
@@ -172,6 +177,7 @@ def chat_head(chat: Chat, now: datetime) -> dict:
             "default": chat.default_handle,
             "max_hops": chat.max_hops,
             "mode": chat.mode,
+            "folder": chat.folder,
         },
     }
 
@@ -193,6 +199,7 @@ def settle_leftovers(session: Session, chat_id: str) -> None:
             Message.chat_id == chat_id,
             Message.status == "streaming",
             Message.text == "",
+            Message.steps.is_(None),
         ),
         execution_options=DIRECT,
     )
@@ -229,12 +236,21 @@ def _columns(value: ChatSettings) -> dict:
         raise _unknown("Unknown member.", value.default)
     if value.mode is not None and value.mode not in MODE_IDS:
         raise _unknown("Unknown mode.", value.mode)
+    folder = None
+    if value.folder:
+        if not settings.is_local:
+            raise HTTPException(422, "Folders work only in the local confab.")
+        try:
+            folder = str(clean_folder(value.folder))
+        except WorkspaceError as error:
+            raise HTTPException(422, str(error)) from None
     return {
         "members": members,
         "seats": seats,
         "default_handle": value.default,
         "max_hops": value.max_hops,
         "mode": value.mode,
+        "folder": folder,
     }
 
 
@@ -302,6 +318,7 @@ def create_chat(body: NewChat, user: CurrentUser, session: Db) -> dict:
             "default_handle": None,
             "max_hops": 6,
             "mode": None,
+            "folder": None,
         }
     now = utcnow()
     title = " ".join((body.title or "").split()) or NEW_TITLE

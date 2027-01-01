@@ -3,7 +3,7 @@
 
 import { API_BASE, ApiError, apiFetch, errorFrom } from "./auth";
 import type {
-  ApiMessage, ChatFull, ChatHead, ChatSettings, ChatSummary, Health, ImportMessage, Me, RoundEvent,
+  ApiMessage, ChatFull, ChatHead, ChatSettings, ChatSummary, FolderPage, Health, ImportMessage, Me, RoundEvent,
 } from "./wire";
 
 export { ApiError };
@@ -62,6 +62,19 @@ export function getMessages(id: string, fromSeq: number): Promise<{ messages: Ap
 
 export function stopRound(id: string): Promise<{ stopping: boolean }> {
   return request(`/api/chats/${encodeURIComponent(id)}/stop`, { method: "POST" });
+}
+
+/** Local mode only: one level of folders on this computer, from the home folder when no path is given. */
+export function getFolders(path: string | null): Promise<FolderPage> {
+  return request(`/api/folders${path === null ? "" : `?path=${encodeURIComponent(path)}`}`);
+}
+
+/** Local mode only: write a proposed change to the folder, or drop it. */
+export function decideChange(chatId: string, messageId: string, action: "apply" | "discard"): Promise<ApiMessage> {
+  return request(
+    `/api/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/changes`,
+    jsonInit("POST", { action }),
+  );
 }
 
 /** Run one round. Calls onEvent for every server-sent event until the stream ends. */

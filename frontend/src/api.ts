@@ -86,6 +86,7 @@ export async function importEarlierChat(roster: Roster): Promise<void> {
     default: typeof preferred === "string" && members.includes(preferred) ? preferred : null,
     max_hops: typeof hops === "number" && Number.isInteger(hops) ? Math.min(Math.max(hops, 0), 20) : 6,
     mode: null,
+    folder: null,
   };
 
   const chat = await createChat({ title: "Earlier chat", settings, messages });

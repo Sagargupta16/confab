@@ -68,6 +68,8 @@ With the switch on, a push to `main` runs the check jobs, then `migrate.yml` (`a
 - Migrations must be additive (never drop or rename in the same release): Vercel goes live before the migrate job runs, so new code briefly meets the old schema. Hosted schema changes run only in that job; the local SQLite file upgrades itself at startup.
 - `max_hops` of `-1` means no cap. The paragraph `system_prompt` adds then, asking each model to stop once the group agrees, is what ends such a round.
 - A model mentioned twice in a round answers once, except that a waiting image seat takes the newest reply that names it as its prompt. Both are on purpose.
+- Code mode (0.6.0): which models can call tools was probed live on 2027-01-01 over streaming Converse. GPT-OSS puts its own marks in the tool name (cut in `bedrock.py`, or the next call is refused), Magistral Small writes the call as text, Pixtral Large has no tools in streaming mode. Nova thinks aloud in `<thinking>` tags once tools are on, and a line in the prompt against it changed nothing. Store `tools: false` when unknown.
+- With tools on, `toolConfig` has to stay on every call of the turn, and signed reasoning goes back unchanged, or Converse refuses the turn.
 - Keep `frontend/src/mentions.ts` identical to `MENTION` in `chat.py`.
 - The preview pane cannot load a Vite server started with `--host 127.0.0.1`; leave the flag off.
 - `frontend/pnpm-workspace.yaml` overrides `workbox-build>glob` to clear glob and minimatch advisories; remove it once workbox-build depends on glob 15 or later (7.4.1 still asks for 11, checked 2027-01-01). Never override minimatch itself: the build passes but the service worker's precache list silently shrinks. After any PWA build change, check that the `precache N entries` line of `pnpm run build` has not dropped (31 on 2026-11-20).
@@ -76,6 +78,7 @@ With the switch on, a push to `main` runs the check jobs, then `migrate.yml` (`a
 ## Rules here
 
 - Local mode has no login, so it stays loopback only: keep `127.0.0.1` in `cli.py` and all three checks of `_LoopbackOnly` in `main.py` (local Host header, loopback client, no cross-site write). The Host check is what stops DNS rebinding. A TestClient needs `base_url="http://127.0.0.1:8011"` and `client=("127.0.0.1", 5000)` to pass it.
+- Code mode is local only: `main.py` adds `folders.py`, `modes.py` adds the preset and `chats.py` accepts a folder only when `settings.is_local`. Only the Apply route writes a file, and only what the saved diff shows. Every path from a model goes through `_locate` in `workspace.py`: no drive, no `..`, no link or junction, no private name. After a change there, try `.env` in odd spellings, a junction, `a:b`, a UNC path and a stale file against it again.
 - The sign-in cap in `oauth.py` is per client with an overall ceiling, and counts finished attempts too. On Vercel the client key comes from `x-real-ip`, which is trusted from Vercel's docs, not probed, so use it for this limit only, never as identity.
 - A stopped reply has no `usage` and no `cost`: Converse reports tokens only at the end of a call. Never estimate one.
 - Hosted mode fails closed: a missing or malformed variable stops the start. Add a new hosted dependency to `settings.problems()` in the same change.

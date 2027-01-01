@@ -21,11 +21,15 @@ GitHub sign-in limited to its owner; it is described under
   (click to rename), the mode, the member count and the cost. The room panel
   holds the members with their model and role pickers, the hop cap, your name
   and Clear.
-- **Four modes.** A mode sets who is in, their roles, who answers when nobody is
+- **Five modes.** A mode sets who is in, their roles, who answers when nobody is
   mentioned and the hop cap in one pick: Open room (everyone who joins by
-  default, no roles, hop cap 6), Debate (hop cap 8), Build (6) and Fact-check
-  (4). Changing a member's role or brief makes the room "Custom". The presets
-  live in [`backend/src/confab/modes.py`](backend/src/confab/modes.py).
+  default, no roles, hop cap 6), Debate (hop cap 8), Build (6), Fact-check (4)
+  and, on your own machine only, Code (4). Changing a member's role or brief makes
+  the room "Custom". The presets live in
+  [`backend/src/confab/modes.py`](backend/src/confab/modes.py).
+- **Code mode, on your own machine only.** Pick a folder; the models read it and
+  propose changes as a diff under their reply. Nothing is written until you press
+  Apply. See [Code mode](#code-mode).
 - **Stop.** Stop ends the round on the server and closes the model call that is
   streaming; the words already received stay in the chat marked as stopped. An
   image call that has started finishes first. A stopped reply shows no cost: the
@@ -104,9 +108,56 @@ on 2026-11-20, which removed Devstral 2 and GLM 4.7 Flash (Legacy since
 
 To add or swap a model, edit that file. A seat has a handle, a provider, a kind
 (`text` or `image`), a colour, whether it starts joined, a default model id and a
-list of models. A text model has an id, a display name, an output cap and
-whether it accepts `temperature`; an image model has an id, a display name and a
-region. Add a model only after a live call to it has worked.
+list of models. A text model has an id, a display name, an output cap, whether it
+accepts `temperature` and whether it can call tools (`tools`), which Code mode
+needs; an image model has an id, a display name and a region. Add a model only
+after a live call to it has worked.
+
+## Code mode
+
+Choose Code in the mode menu, then pick the folder of one project. The room starts
+with `@claude` as Builder and `@gpt` as Critic; switch in whoever you like. A chat
+keeps its folder until you close it with the X over the message box or pick
+another mode.
+
+What a model can do in the folder:
+
+- list files, read a text file, search for a text, and draft a change. The line at
+  the top of its reply shows what it opened; click it for the list.
+- It cannot write, delete, rename or run anything. A drafted change is saved with
+  the reply and shown as a full diff with two buttons.
+- **Apply** writes exactly that diff, all files or none. If a file changed after the
+  change was drafted, Apply writes nothing and says so. **Discard** drops it.
+- A draft with a character the diff cannot show (a lone carriage return, a text
+  direction mark) is refused, so what you read is what gets written.
+- The smallest models draft broken edits now and then (a lost line, a line number in
+  the code), so read the diff, or let a stronger member write and a small one review.
+- There is no undo button, so use a folder under git: `git diff` shows what was
+  applied and git takes it back.
+
+What stays closed:
+
+- Everything outside the folder, also through `..`, links and junctions.
+- `.git`, `.env` files, key and credential files, and folders such as `.ssh` and
+  `.aws`. This goes by name, so a password inside an ordinary source file is
+  readable. `.gitignore` is not read.
+- A drive, your home folder, a hidden folder in it, `AppData` (on a Mac `Library`)
+  and network folders cannot be picked.
+- The hosted confab has no Code mode, no folder routes and refuses a chat with a
+  folder.
+
+Limits per reply: 16 rounds of tool calls, about 200,000 characters read, files up
+to 400 KB, 20 changed files.
+
+What a model reads is sent to Amazon Bedrock and billed as input, and each round of
+tool calls sends the whole turn again. A one-line fix in a tiny project measured
+4,738 tokens in and 479 out with Claude Haiku 5.5 ($0.0008, 2027-01-01); the top
+models cost many times that, so start with the Cheap level on a large folder.
+
+Of the 30 text models, 26 could call tools in a live probe on 2027-01-01. Magistral
+Small 1.2 and Pixtral Large cannot, and Kimi K3.1 and GLM 5.3 were throttled, so they
+are treated as if they cannot. They can still sit in the room and see what the
+others quote, but may guess at a file they have not seen.
 
 ## Run it
 
@@ -189,6 +240,8 @@ No release is published yet, so the wheel has to come from a build. Do not run
    prefixed with the speaker's name. Notices and failed or unfinished replies are
    left out. The system prompt tells it who it is, who else is in the chat and, if
    you gave it one, its role.
+   In Code mode it can call the folder tools first; each call and its answer go
+   back to it until it replies, and the change it drafted is saved with the reply.
 4. Its reply streams into the page while a worker on the server saves it about
    once a second. Any `@handle` in the reply queues that model.
 5. An image member does not get the transcript. The text of the message that
@@ -308,7 +361,10 @@ backend/src/confab/
   roster.py     loads both, and works out the cost of a reply
   bedrock.py    streaming Converse call, image call and credentials
   chat.py       roles, mention parsing, each model's view, the round loop
-  modes.py      the four room presets
+  modes.py      the room presets
+  workspace.py  Code mode's folder: what a model may open, drafting a change and
+                writing an applied one
+  folders.py    the folder picker and Apply or Discard; local mode only
   levels.py     the three cost levels, worked out from the prices
   settings.py   environment settings and the refusal to start when hosted
                 settings are incomplete
@@ -340,8 +396,10 @@ frontend/src/
   components/   Roster (member list with model and role pickers), ModelMenu (the
                 model picker), LevelControl (Cheap, Medium, Intense), Sidebar (the
                 Members and Cost tabs), ChatList (the chats sidebar), ChatHeader
-                (the top bar), Panel (slide-in drawers), Button, ConfirmDialog,
-                CountUp, SignIn, TitleInput, CostTable, ImageReply, MessageList,
+                (the top bar), Panel (slide-in drawers), Button, Modal (the dialog
+                frame), ConfirmDialog, FolderDialog and FolderBar (Code mode's
+                folder), Steps (what a reply opened), ChangeCard (a proposed
+                change), CountUp, SignIn, TitleInput, CostTable, ImageReply, MessageList,
                 Message, Composer
 frontend/public/    the icons of the installed page
 .github/workflows/
