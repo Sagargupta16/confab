@@ -1,6 +1,6 @@
 import { Send, Square } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { mentionAtCaret } from "../mentions";
 import type { Member } from "../types";
 import { Avatar } from "./Avatar";
@@ -18,11 +18,13 @@ type Props = {
   focusToken: number;
   onSend: (text: string) => void;
   onStop: () => void;
+  /** A row over the box. */
+  top?: ReactNode;
 };
 
 type Option = { handle: string; label: string; color: string };
 
-export function Composer({ draft, onDraft, members, busy, stopping = false, focusToken, onSend, onStop }: Props) {
+export function Composer({ draft, onDraft, members, busy, stopping = false, focusToken, onSend, onStop, top }: Props) {
   const box = useRef<HTMLTextAreaElement>(null);
   const [caret, setCaret] = useState(0);
   const [picked, setPicked] = useState(0);
@@ -83,6 +85,7 @@ export function Composer({ draft, onDraft, members, busy, stopping = false, focu
 
   return (
     <div className="shell border-t border-[var(--hairline-2)] bg-background px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
+      {top && <div className="mx-auto max-w-4xl">{top}</div>}
       <div className="relative mx-auto max-w-4xl">
         <AnimatePresence>
           {open && (

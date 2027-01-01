@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0 - 2027-01-01
+
+- New: Code mode, in local mode only. Pick a folder and the models in the room can
+  list, read and search its text files and draft a change. The change shows as a
+  full diff under the reply, and nothing is written until you press Apply. Apply
+  writes all files or none, and refuses when a file changed since the change was
+  drafted. The other members see the diff too, so one can review another's.
+- The reply shows what it opened while it works, and keeps the list. Its tokens and
+  cost are the sum over all its calls. A reply you stop after it only read files
+  stays in the chat.
+- Closed to the models: everything outside the folder, `.git`, `.env` files and key
+  files by name. A drive, the home folder and network folders cannot be picked. The
+  hosted confab has no Code mode and no route that touches a folder.
+- 26 of the 30 text models can call the tools this needs (probed live). The message box names the
+  members in the room that cannot.
+- The database gains three empty columns (`chats.folder`, `messages.steps`,
+  `messages.changes`); a local file upgrades itself at the next start.
+
 ## 0.5.3 - 2027-01-01
 
 - Security: a picture written into a reply (or into text you paste) no longer loads

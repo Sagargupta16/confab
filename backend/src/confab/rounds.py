@@ -12,7 +12,8 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -22,7 +23,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from .chat import HUMAN, ROLES, Pick, run, short_label
+from .chat import HUMAN, ROLES, Pick, proposal, run, short_label
 from .chats import (
     DIRECT,
     BUSY,
@@ -39,6 +40,7 @@ from .deps import CurrentUser
 from .models import Chat, Message
 from .roster import ROSTER
 from .settings import settings
+from .workspace import WorkspaceError, open_folder, public
 
 log = logging.getLogger("uvicorn.error")
 router = APIRouter()
@@ -75,6 +77,7 @@ class Job:
     human_name: str
     picks: dict[str, Pick]
     deadline: float | None
+    folder: Path | None
 
 
 def resolve(handle: str, setting: Any) -> Pick:
@@ -92,9 +95,11 @@ def resolve(handle: str, setting: Any) -> Pick:
     return Pick(model, preset.label, preset.brief) if preset else Pick(model)
 
 
-def transcript_of(session: Session, chat_id: str) -> list[dict]:
+def transcript_of(
+    session: Session, chat_id: str, human_name: str, picks: dict[str, Pick]
+) -> list[dict]:
     """What the models see, filtered as the page filtered it: no notices, failed or
-    unfinished replies; a picture stands in as its prompt."""
+    unfinished replies; a picture stands in as its prompt, a change as its diff."""
     rows = session.scalars(
         select(Message)
         .where(
@@ -115,6 +120,8 @@ def transcript_of(session: Session, chat_id: str) -> list[dict]:
             )
         elif row.text.strip():
             transcript.append({"author": row.author, "text": row.text})
+        if row.changes:
+            transcript.append(proposal(row.author, row.changes, human_name, picks))
     return transcript
 
 
@@ -145,6 +152,12 @@ def start_round(
         raise HTTPException(422, "Add a member to this chat first.")
     chat_id, title, seats = chat.id, chat.title, dict(chat.seats or {})
     default, max_hops = chat.default_handle, chat.max_hops
+    folder = None
+    if chat.folder and settings.is_local:
+        try:
+            folder = open_folder(chat.folder)
+        except WorkspaceError as error:
+            raise HTTPException(422, str(error)) from None
 
     round_id = uuid.uuid4().hex
     now = utcnow()
@@ -184,17 +197,19 @@ def start_round(
         "message": api_message(human),
     }
     budget = settings.round_budget_seconds
+    picks = {handle: resolve(handle, seats.get(handle)) for handle in members}
     job = Job(
         user_id=user_id,
         chat_id=chat_id,
         round_id=round_id,
-        transcript=transcript_of(session, chat_id),
+        transcript=transcript_of(session, chat_id, body.human_name, picks),
         members=members,
         default=default,
         max_hops=max_hops,
         human_name=body.human_name,
-        picks={handle: resolve(handle, seats.get(handle)) for handle in members},
+        picks=picks,
         deadline=time.monotonic() + budget if budget else None,
+        folder=folder,
     )
     session.commit()
 
@@ -267,6 +282,7 @@ class _Reply:
     handle: str
     text: str = ""
     flushed: float = 0.0
+    steps: list[dict] = field(default_factory=list)
 
 
 def _set(message_id: str, **values: Any) -> None:
@@ -298,6 +314,7 @@ def _work(job: Job, events: queue.Queue[dict]) -> None:
         job.picks,
         should_stop=_stop_check(job),
         deadline=job.deadline,
+        folder=job.folder,
     )
     try:
         for event in steps:
@@ -328,6 +345,9 @@ def _work(job: Job, events: queue.Queue[dict]) -> None:
                 if time.monotonic() - reply.flushed >= FLUSH_SECONDS:
                     _set(reply.id, text=reply.text)
                     reply.flushed = time.monotonic()
+            elif kind == "tool":
+                reply.steps.append(event["step"])
+                _set(reply.id, steps=reply.steps)
             elif kind == "end":
                 _set(
                     reply.id,
@@ -338,7 +358,9 @@ def _work(job: Job, events: queue.Queue[dict]) -> None:
                     stop_reason=event["stop"][:40] or None,
                     seconds=event["seconds"],
                     cost=event["cost"],
+                    **({"changes": event["changes"]} if event["changes"] else {}),
                 )
+                out["changes"] = public(event["changes"])
                 reply = None
             elif kind == "image":
                 _set(
@@ -355,7 +377,8 @@ def _work(job: Job, events: queue.Queue[dict]) -> None:
                 _set(reply.id, text=reply.text, status="error", error=event["message"])
                 reply = None
             elif kind == "stopped":
-                kept = bool(reply.text.strip())
+                # A reply that only read files so far stays: what it read was billed.
+                kept = bool(reply.text.strip() or reply.steps)
                 if kept:
                     _set(reply.id, text=reply.text, status="stopped")
                 else:

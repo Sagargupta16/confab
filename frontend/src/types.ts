@@ -1,9 +1,10 @@
-import type { ApiMessage, LevelPreset, MessageStatus, ModePreset } from "./wire";
+import type { ApiMessage, Changes, LevelPreset, MessageStatus, ModePreset, Step } from "./wire";
 
 export type Kind = "text" | "image";
 /** USD. Text: per million tokens. Image: per image. */
 export type Price = { in: number; out: number } | { image: number };
-export type ModelOption = { id: string; name: string; price: Price | null };
+/** tools: whether the model can open files in a code folder. */
+export type ModelOption = { id: string; name: string; price: Price | null; tools: boolean };
 export type Seat = { handle: string; provider: string; kind: Kind; color: string; joined: boolean; default: string; models: ModelOption[] };
 export type Role = { id: string; label: string; brief: string };
 export type PriceSource = { checked: string; source: string; currency: "USD" };
@@ -15,7 +16,8 @@ export type Usage = { in: number; out: number };
 export type ImageReply = { url: string; prompt: string };
 export type ChatMessage = { id: string; seq: number; status: MessageStatus; author: string; text: string;
   askedBy?: string | null; streaming?: boolean; usage?: Usage; seconds?: number; stop?: string; error?: string;
-  notice?: boolean; model?: string; role?: string | null; cost?: number | null; image?: ImageReply };
+  notice?: boolean; model?: string; role?: string | null; cost?: number | null; image?: ImageReply;
+  steps?: Step[]; changes?: Changes };
 export const HUMAN = "you";
 
 /** A saved message as the page renders it: nulls become absent fields. */
@@ -37,5 +39,7 @@ export function toMessage(message: ApiMessage): ChatMessage {
     role: message.role ?? undefined,
     cost: message.cost ?? undefined,
     image: message.image ?? undefined,
+    steps: message.steps,
+    changes: message.changes ?? undefined,
   };
 }

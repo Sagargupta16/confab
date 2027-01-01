@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .chat import ROLES
 from .roster import ROSTER
+from .settings import settings
 
 
 def _mode(
@@ -76,5 +77,20 @@ MODES: list[dict] = [
         4,
     ),
 ]
+
+# It opens a folder of the computer confab runs on, so the hosted confab never has it.
+if settings.is_local:
+    MODES.append(
+        _mode(
+            "code",
+            "Code",
+            "Pick a folder: the models read it and propose changes. Nothing is written "
+            "until you press Apply.",
+            ["claude", "gpt"],
+            {"claude": "builder", "gpt": "critic"},
+            "claude",
+            4,
+        )
+    )
 
 MODE_IDS = {mode["id"] for mode in MODES}

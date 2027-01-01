@@ -77,6 +77,8 @@ class Chat(Base):
     seats: Mapped[dict[str, Any]] = mapped_column(JSONType)
     default_handle: Mapped[str | None] = mapped_column(String(40))
     max_hops: Mapped[int] = mapped_column(Integer, default=6, server_default=text("6"))
+    # The code folder the models may read. Only local mode ever sets or uses it.
+    folder: Mapped[str | None] = mapped_column(String(500))
     round_id: Mapped[str | None] = mapped_column(String(32))
     round_beat: Mapped[datetime | None] = mapped_column(DateTime)
     stop_requested: Mapped[bool] = mapped_column(
@@ -110,6 +112,9 @@ class Message(Base):
     error: Mapped[str | None] = mapped_column(String(200))
     image_key: Mapped[str | None] = mapped_column(String(64))
     image_prompt: Mapped[str | None] = mapped_column(Text)
+    # What a reply opened in the folder, and the change it proposes (workspace.py).
+    steps: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONType)
+    changes: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 

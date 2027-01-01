@@ -152,6 +152,10 @@ def roster(_user: CurrentUser) -> dict:
 
 app.include_router(chats.router)
 app.include_router(rounds.router)
+if settings.is_local:
+    from .folders import router as folders_router
+
+    app.include_router(folders_router)
 
 if IMAGE_DIR is not None:
     app.mount("/api/images", StaticFiles(directory=IMAGE_DIR), name="images")

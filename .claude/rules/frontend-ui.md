@@ -18,7 +18,7 @@ confab uses the same UI system as ledger-sync (the app shell) and portfolio-reac
 ## Look
 
 - Near-black canvas with a blue cast, flat surfaces, a 1px hairline for every edge. No card shadows, glow, gradient text, glass or `backdrop-filter`. Depth (`--shadow-float`) only on floating layers: dialogs and menus.
-- One accent, blue, used for the one primary action, focus rings, the active tab or segment and numbers. Green only for the live dot. Red only for destructive actions and errors.
+- One accent, blue, used for the one primary action, focus rings, the active tab or segment and numbers. Green only for the live dot, and for added lines and "applied" in a proposed change. Red only for destructive actions and errors, and for removed lines.
 - One 8px radius family: controls and rows `rounded-md`, panels and dialogs `rounded-lg`, pills and avatars `rounded-full`.
 - Inter Variable for UI and JetBrains Mono Variable for every label, count, cost, token figure and time (`@fontsource-variable`, self-hosted, imported in `main.tsx`). Figures use `.figure` (tabular, slashed zero); small uppercase labels use `.meta`.
 
@@ -26,6 +26,7 @@ confab uses the same UI system as ledger-sync (the app shell) and portfolio-reac
 
 - `.control`: the inset control (translucent fill, hairline, top highlight, the focus ring). Mode, Name, Hops and Clear in the top bar use it.
 - `components/Button.tsx`: primary, secondary, ghost and danger, sizes sm and md. `.lift` gives the 1px hover lift and the 0.97 press.
+- `components/Modal.tsx`: the dialog frame (native `<dialog>`, focus back to the opener). `ConfirmDialog.tsx` and `FolderDialog.tsx` sit in it.
 - `components/ConfirmDialog.tsx`: a native `<dialog>` with a pending state and an inline error. Never call the browser's `confirm()` or `alert()`.
 - `components/CountUp.tsx`: a number that counts to its new value in 240 ms without re-rendering.
 - `components/Panel.tsx`: the drawer and the room sheet (spring 300 / 30).

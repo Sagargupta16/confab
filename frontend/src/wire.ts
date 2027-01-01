@@ -13,6 +13,8 @@ export type ChatSettings = {
   default: string | null;
   max_hops: number;
   mode: string | null;
+  /** The code folder the models may read. Local mode only; always null on the hosted confab. */
+  folder: string | null;
 };
 
 export type ChatSummary = {
@@ -24,6 +26,21 @@ export type ChatSummary = {
   updated_at: string;
 };
 export type ChatHead = ChatSummary & { settings: ChatSettings };
+
+/** One tool call of a reply: what it opened, searched or proposed. */
+export type Step = { tool: string; target: string; ok: boolean };
+export type FileChange = { path: string; kind: "create" | "edit"; diff: string; added: number; removed: number };
+/** What a reply proposes to change in the folder. Nothing is written until it is applied. */
+export type Changes = { status: "open" | "applied" | "discarded"; files: FileChange[] };
+export type FolderPage = {
+  path: string;
+  parent: string | null;
+  folders: { name: string; path: string }[];
+  /** Where to start from: the home folder and the drives. */
+  places: string[];
+  /** Why this folder cannot be used, or null. */
+  refusal: string | null;
+};
 
 export type MessageStatus = "streaming" | "done" | "error" | "stopped";
 export type ApiMessage = {
@@ -42,6 +59,8 @@ export type ApiMessage = {
   cost: number | null;
   error: string | null;
   image: { url: string; prompt: string } | null;
+  steps: Step[];
+  changes: Changes | null;
 };
 export type ChatFull = ChatHead & { messages: ApiMessage[] };
 
@@ -84,7 +103,8 @@ export type RoundEvent =
   | { type: "accepted"; round_id: string; title: string; message: ApiMessage }
   | { type: "start"; id: string; seq: number; handle: string; askedBy: string | null; model: string; role: string | null }
   | { type: "delta"; id: string; handle: string; text: string }
-  | { type: "end"; id: string; handle: string; usage: { in: number; out: number }; stop: string; seconds: number; cost: number | null }
+  | { type: "end"; id: string; handle: string; usage: { in: number; out: number }; stop: string; seconds: number; cost: number | null; changes: Changes | null }
+  | { type: "tool"; id: string; handle: string; step: Step }
   | { type: "image"; id: string; handle: string; url: string; prompt: string; seconds: number; cost: number | null }
   | { type: "error"; id: string; handle: string; message: string }
   | { type: "stopped"; id: string; handle: string; kept: boolean }
