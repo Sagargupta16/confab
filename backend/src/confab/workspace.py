@@ -93,34 +93,50 @@ def _same(one: Path, other: Path) -> bool:
         return one == other
 
 
-def clean_folder(given: str) -> Path:
-    """The folder as a full, link-free path, or a WorkspaceError with the reason.
+def _drives() -> list[str]:
+    return os.listdrives() if os.name == "nt" else ["/"]
 
-    Too wide a folder would put keys and private files next to the code, so a drive, the
-    home folder, anything above it and its hidden folders are refused.
-    """
+
+def _here(given: str) -> Path:
+    """A folder from the page as a full, link-free path on a drive of this computer."""
     text = given.strip().strip('"')
     # Opening a network path signs this user in to the machine it names.
     if text.replace("\\", "/").startswith("//"):
         raise WorkspaceError("Pick a folder on this computer, not on the network.")
-    path = Path(text)
-    if not path.is_absolute():
+    if _hidden(text) or not Path(text).is_absolute():
         raise WorkspaceError("Give the full path of the folder.")
-    path = path.resolve()
-    home = Path.home().resolve()
-    if path.drive.startswith("\\\\"):
+    real = os.path.realpath(text)
+    # A drive letter or a link can still lead to another machine.
+    if not real.startswith(tuple(_drives())):
         raise WorkspaceError("Pick a folder on this computer, not on the network.")
+    return Path(real)
+
+
+def _refusal(path: Path) -> str | None:
+    """Why this cannot be the folder of a chat, or None.
+
+    Too wide a folder would put keys and private files next to the code, so a drive, the
+    home folder, anything above it and its hidden folders are refused.
+    """
+    home = Path.home().resolve()
     wide = [Path(path.anchor), home, *home.parents]
     if any(_same(path, folder) for folder in wide):
-        raise WorkspaceError("That is too wide. Pick the folder of one project.")
+        return "That is too wide. Pick the folder of one project."
     chain = [path, *path.parents]
     for below, folder in pairwise(chain):
         top = below.name.casefold()
         keys = {"appdata", "library"} if sys.platform == "darwin" else {"appdata"}
         if _same(folder, home) and (top.startswith(".") or top in keys):
-            raise WorkspaceError("That folder can hold keys. Pick a project folder.")
+            return "That folder can hold keys. Pick a project folder."
     if any(part.casefold() in PRIVATE_DIRS for part in path.parts):
-        raise WorkspaceError("That folder can hold keys. Pick a project folder.")
+        return "That folder can hold keys. Pick a project folder."
+    return None
+
+
+def clean_folder(given: str) -> Path:
+    path = _here(given)
+    if refusal := _refusal(path):
+        raise WorkspaceError(refusal)
     return path
 
 
@@ -133,13 +149,7 @@ def open_folder(given: str) -> Path:
 
 def subfolders(given: str | None) -> dict:
     """One level of folders for the page's picker, starting at the home folder."""
-    text = (given or "").strip().strip('"')
-    if text.replace("\\", "/").startswith("//"):
-        raise WorkspaceError("Pick a folder on this computer, not on the network.")
-    path = Path(text) if text else Path.home()
-    if not path.is_absolute():
-        raise WorkspaceError("Give the full path of the folder.")
-    path = path.resolve()
+    path = _here(given) if given and given.strip() else Path.home().resolve()
     try:
         with os.scandir(path) as entries:
             names = [
@@ -151,11 +161,6 @@ def subfolders(given: str | None) -> dict:
             ]
     except OSError:
         raise WorkspaceError("That folder cannot be opened.") from None
-    try:
-        clean_folder(str(path))
-        refusal = None
-    except WorkspaceError as error:
-        refusal = str(error)
     return {
         "path": str(path),
         "parent": None if path == Path(path.anchor) else str(path.parent),
@@ -163,8 +168,8 @@ def subfolders(given: str | None) -> dict:
             {"name": name, "path": str(path / name)}
             for name in sorted(names, key=str.casefold)
         ],
-        "places": [str(Path.home()), *(os.listdrives() if os.name == "nt" else ["/"])],
-        "refusal": refusal,
+        "places": [str(Path.home()), *_drives()],
+        "refusal": _refusal(path),
     }
 
 
