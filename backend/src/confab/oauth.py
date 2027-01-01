@@ -37,8 +37,9 @@ router = APIRouter(prefix="/api/auth/oauth", tags=["auth"])
 
 PROVIDER = "github"
 STATE_TTL = 600
-PENDING_CAP = 20  # per client, so one caller cannot lock the owner out
-PENDING_CEILING = 500  # everyone together; bounds the table
+# Attempts within STATE_TTL, finished or not: a made-up code finishes one too.
+ATTEMPT_CAP = 20  # per client, so one caller cannot lock the owner out
+ATTEMPT_CEILING = 500  # everyone together; bounds the table
 _STATE_KEY_INFO = b"confab/oauth-state/v1"
 
 MALFORMED = "This sign-in attempt is not valid. Start sign-in again."
@@ -106,17 +107,17 @@ def authorize(
     cutoff = now - timedelta(seconds=STATE_TTL)
     client = _client_key(request)
     session.execute(delete(OAuthState).where(OAuthState.created_at <= cutoff))
-    pending = (
+    recent = (
         select(func.count())
         .select_from(OAuthState)
-        .where(OAuthState.consumed_at.is_(None), OAuthState.created_at > cutoff)
+        .where(OAuthState.created_at > cutoff)
     )
-    mine = session.scalar(pending.where(OAuthState.client == client)) or 0
-    everyone = session.scalar(pending) or 0
-    if mine >= PENDING_CAP or everyone >= PENDING_CEILING:
+    mine = session.scalar(recent.where(OAuthState.client == client)) or 0
+    everyone = session.scalar(recent) or 0
+    if mine >= ATTEMPT_CAP or everyone >= ATTEMPT_CEILING:
         session.commit()  # keep the clean-up; the raise below would roll it back
         log.warning(
-            "Sign-in attempt refused: %s pending for %s, %s in all",
+            "Sign-in attempt refused: %s recent for %s, %s in all",
             mine,
             client,
             everyone,
